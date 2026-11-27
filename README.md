@@ -103,13 +103,3 @@ A high score means "likely worth reading", not "true". Every item keeps its link
 
 All components are free and open source: Python, FastAPI, SQLite, requests, BeautifulSoup, pypdf, openpyxl. Data sources are public RSS/Atom feeds (Google News, Reddit search), the public Hacker News Algolia API, and the target websites. No paid APIs, paid scraping services or paid AI services are used.
 
-## Suggested test evidence to capture
-
-1. Screenshot of the Company Setup and Profile (verified facts section).
-2. Interview screen with at least one follow-up and one skipped question.
-3. Source Manager with approved sources and their reasons.
-4. Run log showing crawl results, including any robots.txt blocks.
-5. Intelligence Feed with evidence links.
-6. Generated Monday Brief (save as `.md`).
-7. Reassess change log after changing the business context.
-8. Monthly audit summary.
