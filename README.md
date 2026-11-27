@@ -86,7 +86,7 @@ Analysis is rule-based and deterministic, so you can explain every score. It is 
 
 A high score means "likely worth reading", not "true". Every item keeps its link so the reader can check it.
 
-## Limitations (please read before submitting)
+## Limitations
 
 - **Live crawling was not tested here.** I wrote and syntax-checked the code, but the development environment cannot reach meetuniversity.com, Reddit, Hacker News or Google News. You must run the app on a machine with internet access and generate the MeetUniversity demo data yourself. Do not submit sample briefs that were not produced by this app.
 - **robots.txt may block some sources.** If Google News or Reddit disallow the requested path, the run log shows "blocked by robots.txt" for that source. The app will not bypass it. Replace that source with a permitted one, such as an RSS feed that the site publishes.
