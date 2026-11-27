@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Signal Stack</title>
+<style>
+body{font-family:system-ui,-apple-system,sans-serif;margin:0;background:#f4f6f9;color:#1d2330}
+header{background:#1d2330;color:#fff;padding:10px 20px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header strong{font-size:18px}
+
+nav{display:flex;flex-wrap:wrap;gap:2px}
+nav button{background:none;border:0;color:#cfd6e4;padding:8px 10px;cursor:pointer;font-size:14px;border-bottom:2px solid transparent}
+nav button.on{color:#fff;border-bottom-color:#4f8cff}
+main{padding:20px;max-width:1150px;margin:auto}
+
+.card{background:#fff;border-radius:10px;padding:16px;margin-bottom:14px;box-shadow:0 1px 3px #0001}
+input,select,textarea{padding:7px;border:1px solid #cdd3de;border-radius:6px;font:inherit;width:100%;box-sizing:border-box;margin:4px 0}
+button.p{background:#4f8cff;color:#fff;border:0;padding:8px 14px;border-radius:6px;cursor:pointer}
+button.s{background:#e8ecf3;border:0;padding:6px 10px;border-radius:6px;cursor:pointer;margin:2px}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;background:#e8ecf3;margin:2px 4px 2px 0}
+.opportunity{background:#d9f5e3}.threat{background:#fde0de}.neutral{background:#eee}.internal{background:#e2e7ff}
+.failed{color:#b00020;font-weight:600}.ok{color:#1a7f37;font-weight:600}
+pre{white-space:pre-wrap;font-size:13px;background:#fafbfc;padding:14px;border-radius:8px;max-height:70vh;overflow:auto;line-height:1.45}
+table{width:100%;border-collapse:collapse;font-size:14px}
+
+
+td,th{border-bottom:1px solid #eee;padding:6px;text-align:left;vertical-align:top}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:160px}
+a{color:#2456c7}
+</style>
+</head>
+<body>
+<header>
+  <strong>Signal Stack</strong>
+  <select id="company" onchange="selectCompany(this.value)" style="width:260px;margin:0"></select>
+  <nav id="nav"></nav>
+</header>
+
+
+<main id="main"></main>
+
+<script>
+const TABS = [["company","Company Setup"],["profile","Profile"],["interview","AI Interview"],["stack","Signal Stack"],
+              ["sources","Source Manager"],["feed","Intelligence Feed"],["brief","Monday Brief"],["runs","Runs & Settings"]];
+let CID = null, CO = null, TAB = "company";
+
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(path, method = "GET", body) {
+  const r = await fetch(path, {method, headers: {"Content-Type": "application/json"},
+                               body: body !== undefined ? JSON.stringify(body) : undefined});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || r.statusText);
+  return j;
+}
+
+function renderNav() {
+  $("#nav").innerHTML = TABS.map(([k, l]) => `<button class="${k === TAB ? "on" : ""}" onclick="go('${k}')">${l}</button>`).join("");
+}
+function go(t) { TAB = t; renderNav(); render(); }
+
+async function loadCompanies(selectId) {
+  const list = await api("/api/companies");
+
+
+  $("#company").innerHTML = `<option value="">-- select company --</option>` +
+    list.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+
+
+  if (selectId) { $("#company").value = selectId; await selectCompany(selectId); }
+}
+
+async function selectCompany(id) {
+  CID = id ? Number(id) : null;
+  CO = CID ? await api(`/api/companies/${CID}`) : null;
+  render();
+}
+
+function render() {
+  const map = {company: rCompany, profile: rProfile, interview: rInterview, stack: rStack, sources: rSources,
+               feed: rFeed, brief: rBrief, runs: rRuns};
+
+
+  if (TAB !== "company" && !CID) { $("#main").innerHTML = '<div class="card">Create or select a company first.</div>'; return; }
+  Promise.resolve(map[TAB]()).catch(e => alert(e.message));
+}
+
+
+function rCompany() {
+  $("#main").innerHTML = `
+  <div class="card"><h3>Company setup</h3>
+    <div class="row"><input id="cn" placeholder="Company name (e.g. MeetUniversity)">
+    <input id="cu" placeholder="Website (e.g. https://www.meetuniversity.com)"></div>
+
+
+    <p><button class="p" onclick="createCompany()">Research company and build Signal Stack</button></p>
+    <p style="font-size:13px;color:#555">Research reads only public pages that robots.txt allows. Facts from the site are labelled as facts. Everything else is an assumption until you confirm it in the AI Interview.</p>
+  </div>
+  ${CO ? `<div class="card">Active company: <b>${esc(CO.name)}</b> (${esc(CO.url)})</div>` : ""}`;
+}
+async function createCompany() {
+  try {
+    const r = await api("/api/companies", "POST", {name: $("#cn").value, url: $("#cu").value});
+
+    alert(`Company created. ${r.sources_proposed} candidate sources proposed. Approve them in Source Manager.`);
+    await loadCompanies(r.company.id);
+    TAB = "profile"; renderNav(); render();
+  } catch (e) { alert(e.message); }
+}
+
+/* ---------- Profile ---------- */
+function rProfile() {
+  const p = CO.profile, v = p.verified_facts, a = p.assumptions;
+  $("#main").innerHTML = `
+  <div class="card"><h3>Verified facts <span class="tag ok">from website</span></h3>
+    <p><b>Page title:</b> ${esc(v.page_title)}<br><b>Description:</b> ${esc(v.meta_description) || "-"}<br>
+    <b>Headings:</b> ${(v.main_headings || []).map(esc).join(" · ") || "-"}</p>
+    <p><b>Linked pages read:</b></p>
+
+
+    <ul>${(v.linked_pages || []).map(l => `<li>${esc(l.url)} ${l.error ? `<span class="failed">(${esc(l.error)})</span>` : "- " + esc(l.title)}</li>`).join("") || "<li>none</li>"}</ul>
+    <p style="font-size:12px;color:#666">${esc(v.note)} Fetched ${esc(v.fetched_at)}</p></div>
+  <div class="card"><h3>Assumptions <span class="tag">not verified</span></h3>
+    <p>Industries: ${(a.industries || []).map(i => `<span class="tag">${esc(i)}</span>`).join("")}</p>
+
+
+    <p>Competitors: ${(p.competitors || []).map(c => `<span class="tag">${esc(c)}</span>`).join("") || "none yet"}</p>
+    <p style="font-size:13px">Keywords: ${(p.keywords || []).slice(0, 20).map(esc).join(", ")}</p>
+
+    <h4>Edit</h4>
+    <label>Competitors (comma separated)</label><input id="pc" value="${esc((p.competitors || []).join(", "))}">
+    <label>Industries (education, events, saas, ecommerce, fintech, healthcare, general)</label>
+    <input id="pi" value="${esc((a.industries || []).join(", "))}">
+
+
+    <label>Revenue model</label><input id="pr" value="${esc(a.revenue_model || "")}">
+    <p><button class="p" onclick="saveProfile()">Save profile</button></p>
+    <p style="font-size:12px">Industry or business changed? Use "Reassess" in Runs &amp; Settings.</p></div>
+  <div class="card"><h3>Founder answers</h3>
+    ${Object.entries(p.answers || {}).map(([k, x]) => `<p><b>${esc(k)}:</b> ${esc(x)}</p>`).join("") || "<p>No answers yet. Complete the AI Interview.</p>"}</div>`;
+}
+async function saveProfile() {
+  try {
+    await api(`/api/companies/${CID}/profile`, "PATCH", {
+      competitors: $("#pc").value.split(",").map(s => s.trim()).filter(Boolean),
+
+
+      industries: $("#pi").value.split(",").map(s => s.trim()).filter(Boolean),
+      revenue_model: $("#pr").value});
+    await selectCompany(CID); alert("Saved. Re-run Discover in Source Manager to add sources for new competitors.");
+  } catch (e) { alert(e.message); }
+}
+
+
+async function rInterview() {
+  const d = await api(`/api/companies/${CID}/interview`);
+  const items = d.items;
+  const pending = items.findIndex(i => i.answer === null && !i.skipped);
+  const core = items.filter(i => !i.followup);
+  let html = `<div class="card"><h3>AI Interview</h3>
+    <p>${core.length} core questions, generated from the company's website research. One question at a time. You may skip confidential questions and edit answers later.</p>`;
+  if (pending >= 0) {
+    const it = items[pending];
+    const num = items.slice(0, pending + 1).filter(x => !x.followup).length;
+    html += `<p><span class="tag">${it.followup ? "Follow-up" : "Question " + num + " of " + core.length}</span></p>
+      <h4>${esc(it.question)}</h4>
+      <textarea id="ans" rows="4" placeholder="Your answer"></textarea>
+      <p><button class="p" onclick="answerQ(${pending},false)">Save and next</button>
+      <button class="s" onclick="answerQ(${pending},true)">Skip (confidential)</button></p>`;
+  } else {
+    html += `<p><b>Interview complete.</b> The profile has been updated. Next: Signal Stack, then approve sources in Source Manager.</p>`;
+  }
+  html += `</div><div class="card"><h3>Answers (editable)</h3>` + items.map((i, idx) => {
+    if (i.answer === null && !i.skipped) return "";
+    return `<div style="margin-bottom:12px"><b>${esc(i.question)}</b><br>
+      ${i.skipped ? "<i>Skipped</i>" : `<textarea id="e${idx}" rows="2">${esc(i.answer)}</textarea>
+      <button class="s" onclick="editQ(${idx})">Update answer</button>`}</div>`;
+  }).join("") + `</div>`;
+  $("#main").innerHTML = html;
+}
+async function answerQ(idx, skip) {
+  try {
+    await api(`/api/companies/${CID}/interview/${idx}`, "POST", {answer: $("#ans") ? $("#ans").value : "", skip});
+    await selectCompany(CID);
+  } catch (e) { alert(e.message); }
+}
+async function editQ(idx) {
+  try {
+    await api(`/api/companies/${CID}/interview/${idx}`, "PATCH", {answer: $(`#e${idx}`).value, skip: false});
+    await selectCompany(CID);
+  } catch (e) { alert(e.message); }
+}
+
+/* ---------- Signal Stack ---------- */
+async function rStack() {
+  const srcs = await api(`/api/companies/${CID}/sources`);
+  const cats = {customers: "Customers", competitors: "Competitors", market: "Market", internal: "Internal Intelligence"};
+  let h = `<div class="card"><h3>Competitor profiles</h3>` +
+    ((CO.profile.competitor_profiles || []).map(c => `<p><b>${esc(c.name)}</b>: ${esc(c.why_it_matters)}</p>`).join("") ||
+     "<p>No competitors named yet. Answer question 5 in the AI Interview or add them in Profile.</p>") + `</div>`;
+  for (const [k, l] of Object.entries(cats)) {
+    const list = srcs.filter(s => s.category === k);
+    h += `<div class="card"><h3>${l} <span class="tag">${list.length} sources</span>
+      <span class="tag">${list.filter(s => s.approved).length} approved</span></h3>` +
+      (list.map(s => `<p><b><a href="${esc(s.url)}" target="_blank">${esc(s.name)}</a></b>
+        ${s.approved ? '<span class="tag ok">approved</span>' : '<span class="tag">pending</span>'}<br>
+        <span style="font-size:13px">Why included: ${esc(s.reason)}</span></p>`).join("") || "<p>No sources in this category.</p>") +
+      `</div>`;
+  }
+  $("#main").innerHTML = h;
+}
+
+
+async function rSources() {
+  const srcs = await api(`/api/companies/${CID}/sources`);
+  $("#main").innerHTML = `
+  <div class="card"><h3>Add a source</h3>
+    <div class="row">
+      <select id="sc"><option>customers</option><option>competitors</option><option>market</option></select>
+      <input id="sn" placeholder="Name">
+      <input id="su" placeholder="URL (RSS / Atom feed, or Hacker News API)">
+      <select id="sk"><option value="feed">RSS / Atom feed</option><option value="hn">Hacker News API</option></select>
+    </div>
+    <input id="sr" placeholder="Why this source? (required)">
+    <p><button class="p" onclick="addSource()">Add source</button>
+
+
+    <button class="s" onclick="discover()">Re-discover</button>
+    <button class="s" onclick="approveAll()">Approve all pending</button>
+    <button class="p" onclick="crawlNow()">Crawl approved sources now</button></p>
+  </div>
+  <div class="card"><table>
+    <tr><th>Category</th><th>Source</th><th>Reason</th><th>Status</th><th>Health</th><th></th></tr>
+    ${srcs.map(s => `<tr>
+      <td>${esc(s.category)}</td>
+      <td><a href="${esc(s.url)}" target="_blank">${esc(s.name)}</a></td>
+
+
+      <td style="font-size:12px">${esc(s.reason)}</td>
+      <td>${s.approved ? '<span class="ok">approved</span>' : "pending"} ${s.active ? "" : '<span class="failed">inactive</span>'}</td>
+      <td style="font-size:12px">${esc(s.last_status || "never crawled")}<br>failures: ${s.failures}</td>
+      <td><button class="s" onclick="toggleSource(${s.id},${!s.approved})">${s.approved ? "Unapprove" : "Approve"}</button>
+
+
+        <button class="s" onclick="toggleActive(${s.id},${!s.active})">${s.active ? "Deactivate" : "Activate"}</button>
+        ${s.kind === "upload" ? "" : `<button class="s" onclick="delSource(${s.id})">Remove</button>`}</td>
+    </tr>`).join("")}
+  </table></div>`;
+}
+async function addSource() {
+  try {
+    await api(`/api/companies/${CID}/sources`, "POST", {category: $("#sc").value, name: $("#sn").value, url: $("#su").value,
+                                                       kind: $("#sk").value, reason: $("#sr").value});
+    render();
+  } catch (e) { alert(e.message); }
+}
+async function toggleSource(id, v) { await api(`/api/sources/${id}`, "PATCH", {approved: v}); render(); }
+async function toggleActive(id, v) { await api(`/api/sources/${id}`, "PATCH", {active: v}); render(); }
+async function delSource(id) {
+  if (confirm("Remove this source? Records already collected are kept as history.")) {
+    await api(`/api/sources/${id}`, "DELETE"); render();
+  }
+}
+async function discover() { const r = await api(`/api/companies/${CID}/discover`, "POST"); alert(`${r.added} new candidate sources added`); render(); }
+async function approveAll() { await api(`/api/companies/${CID}/sources/approve-all`, "POST"); render(); }
+
+
+async function crawlNow() {
+  try { const r = await api(`/api/companies/${CID}/crawl`, "POST"); alert(`${r.status}: ${r.summary}`); render(); }
+  catch (e) { alert(e.message); }
+}
+
+/* ---------- Intelligence Feed ---------- */
+async function rFeed() {
+  $("#main").innerHTML = `<div class="card"><div class="row">
+    <select id="fc"><option value="">All categories</option><option>customers</option><option>competitors</option><option>market</option><option>internal</option></select>
+    <select id="fk"><option value="">All classes</option><option>opportunity</option><option>threat</option><option>neutral</option><option>internal</option></select>
+    <select id="fv"><option value="">Any verification</option><option>source_reported</option><option>internal_data</option><option>unverified</option></select>
+    <input id="fr" type="number" step="0.1" min="0" max="1" value="0" placeholder="Min relevance">
+
+
+    <input id="fd" type="number" value="30" placeholder="Days back"></div>
+    <p><button class="p" onclick="loadFeed()">Apply filters</button></p></div><div id="feed"></div>`;
+  loadFeed();
+}
+async function loadFeed() {
+  const q = new URLSearchParams({category: $("#fc").value, classification: $("#fk").value, verification: $("#fv").value,
+                                 min_relevance: $("#fr").value || 0, days: $("#fd").value || 30});
+  const recs = await api(`/api/companies/${CID}/feed?${q}`);
+  $("#feed").innerHTML = recs.length ? recs.map(r => `<div class="card">
+    <span class="tag ${r.classification}">${esc(r.classification)}</span><span class="tag">${esc(r.category)}</span>
+    <span class="tag">score ${r.score}</span><span class="tag">${esc(r.verification)}</span>
+    <h4 style="margin:8px 0"><a href="${esc(r.url)}" target="_blank">${esc(r.title)}</a></h4>
+    <p style="font-size:13px"><b>Source:</b> ${esc(r.source_name)} · <b>Published:</b> ${esc(r.published_at) || "unknown"} · <b>Discovered:</b> ${esc(r.discovered_at)}</p>
+    <p style="font-size:13px"><b>Evidence snippet:</b> ${esc(r.snippet) || "(no snippet)"}</p>
+
+
+    <p style="font-size:13px"><b>Why it matters:</b> ${esc(r.why_it_matters)}</p>
+    <p style="font-size:13px"><i>${esc(r.interpretation)}</i></p>
+    <p style="font-size:13px"><b>Suggested action:</b> ${esc(r.action)}</p>
+    <p style="font-size:12px;color:#666">Relevance ${r.relevance.toFixed(2)} · Impact ${r.impact.toFixed(2)} · Urgency ${r.urgency.toFixed(2)} ·
+    Credibility ${r.credibility.toFixed(2)} · Recency ${r.recency.toFixed(2)}</p></div>`).join("")
+    : `<div class="card">No records match these filters. Approve sources and run a crawl, or upload internal data. Nothing is shown unless it was actually collected.</div>`;
+}
+
+/* ---------- Monday Brief ---------- */
+async function rBrief() {
+  const list = await api(`/api/companies/${CID}/briefs`);
+  $("#main").innerHTML = `<div class="card"><h3>Monday Morning Brief</h3>
+    <p><button class="p" onclick="makeBrief()">Generate brief now</button>
+    <button class="s" onclick="downloadBrief()">Download latest (.md)</button></p>
+    <p style="font-size:13px">The brief uses records collected in the last 7 days. Run a crawl first so there is evidence to report.</p></div>
+    <div class="card"><h4>History</h4>${list.map(b => `<p><button class="s" onclick="viewBrief(${b.id})">${esc(b.created_at)}</button></p>`).join("") || "<p>No briefs yet.</p>"}</div>
+    <div id="briefview"></div>`;
+  if (list.length) viewBrief(list[0].id);
+}
+async function makeBrief() {
+  try { await api(`/api/companies/${CID}/brief`, "POST"); render(); } catch (e) { alert(e.message); }
+}
+async function viewBrief(id) {
+  const t = await (await fetch(`/api/briefs/${id}`)).text();
+
+
+  window._lastBrief = t;
+  $("#briefview").innerHTML = `<div class="card"><pre>${esc(t)}</pre></div>`;
+}
+function downloadBrief() {
+  const b = new Blob([window._lastBrief || ""], {type: "text/markdown"});
+
+
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(b); a.download = "monday_brief.md"; a.click();
+}
+
+/* ---------- Runs & Settings ---------- */
+async function rRuns() {
+  const [runs, changes, s] = await Promise.all([
+    api(`/api/companies/${CID}/runs`), api(`/api/companies/${CID}/changes`), api(`/api/companies/${CID}/settings`)]);
+  const days = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+  $("#main").innerHTML = `
+  <div class="card"><h3>Settings</h3><div class="row">
+    <select id="sd">${days.map(d => `<option ${d === s.brief_day ? "selected" : ""}>${d}</option>`).join("")}</select>
+    <input id="st" value="${esc(s.brief_time)}" placeholder="HH:MM">
+    <input id="stz" value="${esc(s.timezone)}" placeholder="Time zone">
+    <input id="sm" type="number" value="${s.monitor_hours}" placeholder="Monitor every N hours"></div>
+    <p><button class="p" onclick="saveSettings()">Save settings</button>
+
+
+    <button class="s" onclick="runNow()">Run brief now (crawl + brief)</button>
+    <button class="s" onclick="audit()">Run monthly source audit now</button></p>
+    <p style="font-size:12px;color:#666">Automatic jobs run while server.py is running: weekly brief at the set day and time, monitoring crawl every N hours, audit on the 1st of each month.</p></div>
+  <div class="card"><h3>Reassess after a business change</h3>
+    <textarea id="ctx" rows="3" placeholder="Describe what changed, e.g. We launched a paid corporate training product for HR teams."></textarea>
+    <p><button class="p" onclick="reassess()">Reassess sources and profile</button></p></div>
+  <div class="card"><h3>Upload internal data</h3>
+
+
+    <p style="font-size:13px">CSV, Excel (.xlsx), PDF or .txt. Used for objections, lost-deal reasons and product requests.</p>
+    <input type="file" id="file"><p><button class="p" onclick="upload()">Upload</button></p></div>
+  <div class="card"><h3>Profile and source change log</h3>
+    ${changes.map(c => `<p style="font-size:13px">${esc(c.created_at)}: ${esc(c.change)}</p>`).join("") || "<p>No changes yet.</p>"}</div>
+  <div class="card"><h3>Run log (failures in red)</h3><table>
+    <tr><th>Job</th><th>Status</th><th>Started</th><th>Summary</th></tr>
+    ${runs.map(r => { let d = {}; try { d = JSON.parse(r.detail || "{}"); } catch (e) {}
+      return `<tr><td>${esc(r.job)}</td><td class="${r.status === "failed" ? "failed" : "ok"}">${esc(r.status)}</td>
+      <td>${esc(r.started_at)}</td><td style="font-size:12px">${esc(d.summary || "")}</td></tr>`; }).join("")}
+  </table></div>`;
+}
+async function saveSettings() {
+  try {
+    await api(`/api/companies/${CID}/settings`, "PUT", {brief_day: $("#sd").value, brief_time: $("#st").value,
+                                                       timezone: $("#stz").value, monitor_hours: Number($("#sm").value)});
+    alert("Settings saved");
+  } catch (e) { alert(e.message); }
+}
+async function runNow() {
+  try {
+    const c = await api(`/api/companies/${CID}/crawl`, "POST");
+
+
+    await api(`/api/companies/${CID}/brief`, "POST");
+    alert(`${c.status}: ${c.summary}. Brief generated.`);
+    go("brief");
+  } catch (e) { alert(e.message); }
+}
+async function audit() { const r = await api(`/api/companies/${CID}/audit`, "POST"); alert(r.summary); render(); }
+async function reassess() {
+  try {
+    const r = await api(`/api/companies/${CID}/reassess`, "POST", {text: $("#ctx").value});
+    alert(r.changes.length ? r.changes.join("\n") : "No source changes needed.");
+    await selectCompany(CID);
+
+
+  } catch (e) { alert(e.message); }
+}
+async function upload() {
+  const f = $("#file").files[0];
+  if (!f) return alert("Choose a file first");
+
+  
+  const fd = new FormData(); fd.append("file", f);
+  const r = await fetch(`/api/companies/${CID}/upload`, {method: "POST", body: fd});
+  const j = await r.json();
+  alert(j.summary || j.detail); render();
+}
+
+/* ---------- start ---------- */
+renderNav();
+loadCompanies().then(render);
+</script>
+</body>
+</html>

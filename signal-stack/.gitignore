@@ -1,0 +1,7 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+signal_stack.db
+.env
+.DS_Store
