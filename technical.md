@@ -2,7 +2,7 @@
 
 **Project:** Signal Stack, Company Intelligence & Executive Briefing Engine
 **Assignment:** EDXSO AI Engineer Intern, Assignment 1
-**Repository:** `<add your GitHub link>`
+**Repository:** `https://github.com/arunk-web/signal-stack`
 **Deployment:** Not deployed. Runs locally (see README).
 
 ---
@@ -242,21 +242,6 @@ Each upload creates an internal source (approved, reliability 0.9). Records are 
 - Python files compile without syntax errors. The dashboard JavaScript passes a syntax check.
 - The development environment could not reach the target websites or public feeds, so **live crawling, the scheduler and the brief on real data were not verified there.**
 - Testing evidence for the submission must be produced by running the app locally. Use the checklist below.
-
-**Test evidence (fill in after running):**
-
-| Check | Result | Screenshot / note |
-|---|---|---|
-| Company research for MeetUniversity | | |
-| Interview: 10 questions, one follow-up, one skip, one edit | | |
-| Sources proposed per category and approved | | |
-| Crawl run log (including any robots.txt blocks) | | |
-| Records stored (target: 30 or more across all demos) | | |
-| Feed with evidence links | | |
-| Monday Brief generated for MeetUniversity | | |
-| Second and third company (different industries) | | |
-| Reassess after a business change, with change log | | |
-| Monthly audit output | | |
 
 ## 16. Known limitations
 
